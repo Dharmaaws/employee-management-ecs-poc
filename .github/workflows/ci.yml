@@ -1,28 +1,46 @@
-name: Employee API - CI
 
+name: Employee Management - CI Pipeline
+
+# Pipeline triggers
 on:
-  pull_request:
-    branches: [main]
   push:
-    branches: [main, "feature/**"]
+    branches:
+      - main
+      - "feature/**"
+
+  pull_request:
+    branches:
+      - main
+
   workflow_dispatch:
 
+# Minimum permissions
 permissions:
   contents: read
 
+# Cancel older runs for the same branch
+concurrency:
+  group: employee-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+
+  # JOB 1: PYTHON UNIT TESTING
   test:
-    name: Python tests
+    name: Python Unit Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+
     steps:
-      - name: Checkout source
+      - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
 
       - name: Install dependencies
         run: |
@@ -30,21 +48,56 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Run unit tests
-        run: pytest -v
+        run: |
+          python -m pytest -v
 
+  # JOB 2: SOURCE CODE SECURITY SCANNING
   source-security:
-    name: Trivy source and dependency scan
+    name: Trivy Security Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
-      - name: Checkout source
+      - name: Checkout source code
         uses: actions/checkout@v4
 
-      - name: Scan repository
-        uses: aquasecurity/trivy-action@0.28.0
+      - name: Scan source code and dependencies
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
+          scanners: vuln,secret,misconfig
           format: table
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+
+  # JOB 3: DOCKER IMAGE BUILD
+  docker-build:
+    name: Build Docker Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Run only after tests and security scan pass
+    needs:
+      - test
+      - source-security
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t employee-management:${{ github.sha }} .
+
+      - name: Verify Docker image
+        run: |
+          docker images
+          docker image inspect employee-management:${{ github.sha }}
+
+      - name: Display build success
+        run: |
+          echo "Docker image built successfully!"
+          echo "Image: employee-management:${{ github.sha }}"
