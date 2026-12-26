@@ -1,0 +1,4 @@
+aws_region  = "ap-south-1"
+github_owner = "YOUR_GITHUB_USERNAME_OR_ORG"
+github_repo  = "YOUR_REPOSITORY_NAME"
+github_branch = "main"
